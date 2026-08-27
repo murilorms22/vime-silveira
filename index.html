@@ -156,7 +156,7 @@
         </p>
       </div>
 
-      <!-- grade de produtos (3 por linha no desktop) -->
+      <!-- grade de produtos (1 coluna mobile, 3 desktop) -->
       <div id="productsContainer"
         class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-8 sm:gap-10 max-w-6xl mx-auto">
       </div>
@@ -475,8 +475,12 @@
     ];
 
     const WHATSAPP_PHONE = "5547988447071";
-    const INITIAL_LIMIT = 9;
     let showingAllProducts = false;
+
+    // limite inicial: maximo de 6 produtos no mobile (coluna unica) e 9 no desktop
+    function getInitialLimit() {
+      return window.innerWidth < 640 ? 6 : 9;
+    }
 
     function createProductCard(prod) {
       const nome = (prod.nome && prod.nome.trim() !== "")
@@ -534,7 +538,7 @@
               rel="noopener noreferrer"
               class="w-full bg-brand-blue text-white rounded-xl py-3.5 px-4 flex items-center justify-center gap-2.5 text-sm font-medium hover:bg-brand-blue-dark active:scale-[0.98] transition-all shadow-sm group"
             >
-              <svg class="w-4 h-4 text-white/90 group-hover:scale-110 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <svg class="w-4 h-4 text-white/90 group-hover:scale-110 transition-transform shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"></path>
               </svg>
               <span>Mais informações</span>
@@ -552,13 +556,14 @@
 
       container.innerHTML = "";
 
-      const visibleProducts = showingAllProducts ? productsList : productsList.slice(0, INITIAL_LIMIT);
+      const currentLimit = getInitialLimit();
+      const visibleProducts = showingAllProducts ? productsList : productsList.slice(0, currentLimit);
 
       visibleProducts.forEach(prod => {
         container.insertAdjacentHTML('beforeend', createProductCard(prod));
       });
 
-      if (productsList.length > INITIAL_LIMIT && !showingAllProducts) {
+      if (productsList.length > currentLimit && !showingAllProducts) {
         loadMoreContainer.classList.remove('hidden');
         loadMoreBtn.onclick = () => {
           showingAllProducts = true;
