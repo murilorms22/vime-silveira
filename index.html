@@ -468,14 +468,24 @@
       });
     }
 
-    // renderizacao dos produtos com fallback
+    // instrucoes para o backend (estrutura e carregamento de produtos):
+    // - como inserir imagens: informe um array na propriedade "imagens" de cada produto
+    //   (ex: imagens: ["./foto1.jpg", "./foto2.jpg", "./foto3.jpg"]). tambem ha compatibilidade
+    //   automatica com a propriedade antiga "imagem" (string unica).
+    // - comportamento automatico conforme a quantidade de fotos:
+    //   0 imagens (imagens: [] ou imagem: ""): exibe o placeholder padrao "Espaço para Imagem"
+    //   1 imagem (imagens: ["./foto1.jpg"]): exibe a foto fixa sem setas ou indicadores
+    //   2 ou mais imagens: ativa o carrossel com setas laterais, bolinhas e swipe no mobile
+    // - integracao com banco de dados: ao receber os dados da api/banco, basta chamar
+    //   renderProducts(produtosDoBanco) passando o array de produtos.
     const sampleProducts = [
       {
         nome: "", // fallback: "Nome do Produto"
         descricao: "", // fallback: "Descrição grande do produto à ser vendido"
         dimensao: "", // fallback: "00x00x00"
-        imagem: "" // fallback: Espaço para Imagem (placeholder)
+        imagens: [] // exemplo: ["./foto1.jpg", "./foto2.jpg", "./foto3.jpg"]
       }
+
     ];
 
     const WHATSAPP_PHONE = "5547988447071";
@@ -486,6 +496,7 @@
       return window.innerWidth < 640 ? 6 : 9;
     }
 
+    // monta o html do card de produto (placeholder, imagem unica ou carrossel)
     function createProductCard(prod) {
       const nome = (prod.nome && prod.nome.trim() !== "")
         ? prod.nome.trim()
@@ -499,16 +510,28 @@
         ? prod.dimensao.trim()
         : "00x00x00";
 
-      const imagem = (prod.imagem && prod.imagem.trim() !== "")
-        ? prod.imagem.trim()
-        : null;
+      // normaliza a lista de imagens garantindo compatibilidade com "imagens" (array) e "imagem" (string)
+      let listaImagens = [];
+      if (Array.isArray(prod.imagens)) {
+        listaImagens = prod.imagens
+          .filter(img => typeof img === "string" && img.trim() !== "")
+          .map(img => img.trim());
+      }
+      if (listaImagens.length === 0 && typeof prod.imagem === "string" && prod.imagem.trim() !== "") {
+        listaImagens = [prod.imagem.trim()];
+      }
 
       const whatsappMessage = encodeURIComponent(`Olá! Gostaria de mais informações sobre o produto: ${nome}`);
       const whatsappUrl = `https://wa.me/${WHATSAPP_PHONE}?text=${whatsappMessage}`;
 
-      const imageHtml = imagem
-        ? `<img src="${imagem}" alt="${nome}" class="w-full h-full object-cover rounded-t-2xl">`
-        : `<div class="w-full h-full flex flex-col items-center justify-center text-slate-400">
+      // define a renderizacao da area de imagem conforme a quantidade de fotos
+      let imageHtml = "";
+      const hasCarousel = listaImagens.length > 1;
+
+      if (listaImagens.length === 0) {
+        // 0 imagens: placeholder padrao com padding interno
+        imageHtml = `
+          <div class="w-full h-full p-4 flex flex-col items-center justify-center text-slate-400">
             <svg class="w-10 h-10 stroke-1 stroke-current" fill="none" viewBox="0 0 24 24">
               <rect x="3" y="3" width="18" height="18" rx="2" stroke-width="1.5" stroke="currentColor"/>
               <circle cx="8.5" cy="8.5" r="1.5" fill="currentColor"/>
@@ -516,10 +539,63 @@
             </svg>
             <span class="text-xs text-slate-400 mt-2 font-medium tracking-wide">Espaço para Imagem</span>
           </div>`;
+      } else if (listaImagens.length === 1) {
+        // 1 imagem: foto fixa sem setas ou indicadores
+        imageHtml = `<img src="${listaImagens[0]}" alt="${nome}" class="w-full h-full object-cover">`;
+      } else {
+        // 2 ou mais imagens: faixa deslizante, setas laterais e indicadores na base
+        const slidesHtml = listaImagens.map((imgUrl, idx) => `
+          <img src="${imgUrl}" alt="${nome} - foto ${idx + 1}" class="w-full h-full shrink-0 object-cover select-none" draggable="false">
+        `).join("");
+
+        const dotsHtml = listaImagens.map((_, idx) => `
+          <button
+            type="button"
+            data-carousel-dot="${idx}"
+            aria-label="Ir para imagem ${idx + 1}"
+            class="w-2 h-2 rounded-full transition-all ${idx === 0 ? 'bg-brand-blue scale-110' : 'bg-brand-blue/30 hover:bg-brand-blue/60'}"
+          ></button>
+        `).join("");
+
+        imageHtml = `
+          <div data-carousel-track class="flex h-full transition-transform duration-300 ease-out">
+            ${slidesHtml}
+          </div>
+
+          <!-- seta esquerda (anterior) -->
+          <button
+            type="button"
+            data-carousel-prev
+            aria-label="Imagem anterior"
+            class="absolute left-2.5 top-1/2 -translate-y-1/2 z-10 bg-white/90 text-brand-blue hover:bg-brand-blue hover:text-white shadow-md rounded-full w-8 h-8 sm:w-9 sm:h-9 flex items-center justify-center transition-all opacity-90 sm:opacity-0 sm:group-hover:opacity-100"
+          >
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M15 19l-7-7 7-7"></path>
+            </svg>
+          </button>
+
+          <!-- seta direita (proxima) -->
+          <button
+            type="button"
+            data-carousel-next
+            aria-label="Próxima imagem"
+            class="absolute right-2.5 top-1/2 -translate-y-1/2 z-10 bg-white/90 text-brand-blue hover:bg-brand-blue hover:text-white shadow-md rounded-full w-8 h-8 sm:w-9 sm:h-9 flex items-center justify-center transition-all opacity-90 sm:opacity-0 sm:group-hover:opacity-100"
+          >
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M9 5l7 7-7 7"></path>
+            </svg>
+          </button>
+
+          <!-- indicadores (bolinhas) -->
+          <div class="absolute bottom-3 left-1/2 -translate-x-1/2 z-10 flex items-center gap-1.5 bg-white/85 backdrop-blur-sm px-2.5 py-1 rounded-full shadow-sm">
+            ${dotsHtml}
+          </div>
+        `;
+      }
 
       return `
         <div class="product-card bg-white rounded-2xl border border-slate-200/70 shadow-sm overflow-hidden flex flex-col hover:shadow-md transition-all duration-300">
-          <div class="h-64 sm:h-72 bg-[#f4f4f4] rounded-t-2xl flex items-center justify-center p-4 overflow-hidden border-b border-slate-100">
+          <div ${hasCarousel ? 'data-carousel' : ''} class="h-64 sm:h-72 bg-[#f4f4f4] rounded-t-2xl relative overflow-hidden group border-b border-slate-100">
             ${imageHtml}
           </div>
 
@@ -552,6 +628,81 @@
       `;
     }
 
+    // inicializa a navegacao de cada carrossel (setas, bolinhas e swipe no mobile)
+    function initProductCarousels(container) {
+      const carousels = container.querySelectorAll('[data-carousel]');
+
+      carousels.forEach(carousel => {
+        const track = carousel.querySelector('[data-carousel-track]');
+        const prevBtn = carousel.querySelector('[data-carousel-prev]');
+        const nextBtn = carousel.querySelector('[data-carousel-next]');
+        const dots = carousel.querySelectorAll('[data-carousel-dot]');
+        const totalSlides = dots.length;
+
+        if (!track || totalSlides <= 1) return;
+
+        let currentIndex = 0;
+        let touchStartX = 0;
+        let touchEndX = 0;
+
+        // controle de indice do slide com loop infinito e atualizacao visual das bolinhas
+        function goToSlide(index) {
+          currentIndex = (index + totalSlides) % totalSlides;
+          track.style.transform = `translateX(-${currentIndex * 100}%)`;
+
+          dots.forEach((dot, idx) => {
+            if (idx === currentIndex) {
+              dot.classList.remove('bg-brand-blue/30', 'hover:bg-brand-blue/60');
+              dot.classList.add('bg-brand-blue', 'scale-110');
+            } else {
+              dot.classList.remove('bg-brand-blue', 'scale-110');
+              dot.classList.add('bg-brand-blue/30', 'hover:bg-brand-blue/60');
+            }
+          });
+        }
+
+        // clique nas setas de navegacao (anterior e proxima)
+        if (prevBtn) {
+          prevBtn.addEventListener('click', () => {
+            goToSlide(currentIndex - 1);
+          });
+        }
+
+        if (nextBtn) {
+          nextBtn.addEventListener('click', () => {
+            goToSlide(currentIndex + 1);
+          });
+        }
+
+        // clique direto nos indicadores (bolinhas)
+        dots.forEach((dot, idx) => {
+          dot.addEventListener('click', () => {
+            goToSlide(idx);
+          });
+        });
+
+        // suporte a swipe (deslizar o dedo para esquerda ou direita no mobile)
+        carousel.addEventListener('touchstart', (e) => {
+          touchStartX = e.changedTouches[0].screenX;
+        }, { passive: true });
+
+        carousel.addEventListener('touchend', (e) => {
+          touchEndX = e.changedTouches[0].screenX;
+          const swipeDistance = touchStartX - touchEndX;
+          const minSwipeDistance = 40;
+
+          if (Math.abs(swipeDistance) >= minSwipeDistance) {
+            if (swipeDistance > 0) {
+              goToSlide(currentIndex + 1);
+            } else {
+              goToSlide(currentIndex - 1);
+            }
+          }
+        }, { passive: true });
+      });
+    }
+
+    // renderiza a grade de produtos e ativa os carrosseis
     function renderProducts(productsList) {
       const container = document.getElementById('productsContainer');
       const loadMoreContainer = document.getElementById('loadMoreContainer');
@@ -566,6 +717,9 @@
       visibleProducts.forEach(prod => {
         container.insertAdjacentHTML('beforeend', createProductCard(prod));
       });
+
+      // inicializa os carrosseis nos cards recem-renderizados
+      initProductCarousels(container);
 
       if (productsList.length > currentLimit && !showingAllProducts) {
         loadMoreContainer.classList.remove('hidden');
