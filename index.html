@@ -444,6 +444,48 @@
     </div>
   </footer>
 
+  <!-- modal lightbox para ampliacao de imagens dos produtos (exclusivo desktop) -->
+  <div id="imageLightboxModal" role="dialog" aria-modal="true" aria-label="Visualização ampliada do produto"
+    class="hidden fixed inset-0 z-[60] bg-black/85 backdrop-blur-sm flex items-center justify-center p-6">
+
+    <!-- botao fechar (x) -->
+    <button id="lightboxCloseBtn" type="button" aria-label="Fechar visualização"
+      class="absolute top-5 right-5 z-10 bg-white/10 hover:bg-white text-white hover:text-brand-blue rounded-full w-10 h-10 flex items-center justify-center transition-all">
+      <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
+      </svg>
+    </button>
+
+    <!-- seta esquerda (anterior) -->
+    <button id="lightboxPrevBtn" type="button" aria-label="Imagem anterior"
+      class="absolute left-5 top-1/2 -translate-y-1/2 z-10 bg-white/90 text-brand-blue hover:bg-brand-blue hover:text-white rounded-full w-11 h-11 flex items-center justify-center shadow-lg transition-all">
+      <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M15 19l-7-7 7-7"></path>
+      </svg>
+    </button>
+
+    <!-- area central: imagem ampliada e barra de informacoes -->
+    <div class="flex flex-col items-center justify-center max-w-full pointer-events-none">
+      <img id="lightboxImage" src="" alt=""
+        class="max-w-full lg:max-w-4xl max-h-[82vh] w-auto h-auto object-contain rounded-2xl shadow-2xl select-none pointer-events-auto">
+
+      <!-- barra discreta com nome do produto e contador de fotos -->
+      <div
+        class="mt-4 flex items-center justify-center gap-3 px-4 py-2 rounded-full bg-white/10 backdrop-blur-md text-white text-sm font-medium pointer-events-auto">
+        <span id="lightboxTitle" class="tracking-wide"></span>
+        <span id="lightboxCounter" class="text-white/75 text-xs font-normal border-l border-white/25 pl-3"></span>
+      </div>
+    </div>
+
+    <!-- seta direita (proxima) -->
+    <button id="lightboxNextBtn" type="button" aria-label="Próxima imagem"
+      class="absolute right-5 top-1/2 -translate-y-1/2 z-10 bg-white/90 text-brand-blue hover:bg-brand-blue hover:text-white rounded-full w-11 h-11 flex items-center justify-center shadow-lg transition-all">
+      <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M9 5l7 7-7 7"></path>
+      </svg>
+    </button>
+  </div>
+
   <!-- scripts -->
   <script>
     // menu mobile
@@ -476,6 +518,7 @@
     //   0 imagens (imagens: [] ou imagem: ""): exibe o placeholder padrao "Espaço para Imagem"
     //   1 imagem (imagens: ["./foto1.jpg"]): exibe a foto fixa sem setas ou indicadores
     //   2 ou mais imagens: ativa o carrossel com setas laterais, bolinhas e swipe no mobile
+    // - ampliacao (lightbox): no desktop (>= 768px), clicar em qualquer foto real abre o modal ampliado.
     // - integracao com banco de dados: ao receber os dados da api/banco, basta chamar
     //   renderProducts(produtosDoBanco) passando o array de produtos.
     const sampleProducts = [
@@ -491,13 +534,134 @@
     const WHATSAPP_PHONE = "5547988447071";
     let showingAllProducts = false;
 
+    // armazena os dados normalizados dos cards renderizados para consulta rapida pelo lightbox
+    let renderedProductsData = [];
+
+    // estado e elementos do modal lightbox (exclusivo desktop)
+    const lightboxModal = document.getElementById('imageLightboxModal');
+    const lightboxImage = document.getElementById('lightboxImage');
+    const lightboxTitle = document.getElementById('lightboxTitle');
+    const lightboxCounter = document.getElementById('lightboxCounter');
+    const lightboxCloseBtn = document.getElementById('lightboxCloseBtn');
+    const lightboxPrevBtn = document.getElementById('lightboxPrevBtn');
+    const lightboxNextBtn = document.getElementById('lightboxNextBtn');
+
+    let lightboxImages = [];
+    let lightboxProductName = "";
+    let lightboxCurrentIndex = 0;
+
+    // atualiza a imagem, o titulo, o contador e a visibilidade das setas no lightbox
+    function updateLightboxView() {
+      if (!lightboxModal || lightboxImages.length === 0) return;
+
+      const total = lightboxImages.length;
+      lightboxCurrentIndex = (lightboxCurrentIndex + total) % total;
+
+      lightboxImage.src = lightboxImages[lightboxCurrentIndex];
+      lightboxImage.alt = total > 1
+        ? `${lightboxProductName} - foto ${lightboxCurrentIndex + 1}`
+        : lightboxProductName;
+      lightboxTitle.textContent = lightboxProductName;
+
+      // exibe setas e contador apenas quando o produto tiver 2 ou mais imagens
+      if (total > 1) {
+        lightboxCounter.textContent = `${lightboxCurrentIndex + 1} / ${total}`;
+        lightboxCounter.classList.remove('hidden');
+        lightboxPrevBtn.classList.remove('hidden');
+        lightboxNextBtn.classList.remove('hidden');
+      } else {
+        lightboxCounter.textContent = "";
+        lightboxCounter.classList.add('hidden');
+        lightboxPrevBtn.classList.add('hidden');
+        lightboxNextBtn.classList.add('hidden');
+      }
+    }
+
+    // abre o lightbox no indice exato da foto clicada e bloqueia a rolagem da pagina
+    function openLightbox(images, productName, startIndex = 0) {
+      if (!lightboxModal || !Array.isArray(images) || images.length === 0) return;
+
+      lightboxImages = images;
+      lightboxProductName = productName;
+      lightboxCurrentIndex = startIndex;
+
+      updateLightboxView();
+      lightboxModal.classList.remove('hidden');
+      document.body.classList.add('overflow-hidden');
+    }
+
+    // fecha o lightbox e restaura a rolagem da pagina
+    function closeLightbox() {
+      if (!lightboxModal || lightboxModal.classList.contains('hidden')) return;
+
+      lightboxModal.classList.add('hidden');
+      document.body.classList.remove('overflow-hidden');
+      lightboxImage.src = "";
+    }
+
+    // eventos de navegacao e fechamento do modal lightbox
+    if (lightboxModal) {
+      lightboxCloseBtn.addEventListener('click', closeLightbox);
+
+      // fecha ao clicar fora da imagem (diretamente no overlay escuro)
+      lightboxModal.addEventListener('click', (e) => {
+        if (e.target === lightboxModal) {
+          closeLightbox();
+        }
+      });
+
+      // setas laterais com loop infinito
+      lightboxPrevBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (lightboxImages.length <= 1) return;
+        lightboxCurrentIndex -= 1;
+        updateLightboxView();
+      });
+
+      lightboxNextBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (lightboxImages.length <= 1) return;
+        lightboxCurrentIndex += 1;
+        updateLightboxView();
+      });
+
+      // suporte a teclado (setas esquerda/direita e escape) enquanto o modal estiver aberto
+      document.addEventListener('keydown', (e) => {
+        if (lightboxModal.classList.contains('hidden')) return;
+
+        if (e.key === 'Escape') {
+          closeLightbox();
+        } else if (e.key === 'ArrowRight' && lightboxImages.length > 1) {
+          lightboxCurrentIndex += 1;
+          updateLightboxView();
+        } else if (e.key === 'ArrowLeft' && lightboxImages.length > 1) {
+          lightboxCurrentIndex -= 1;
+          updateLightboxView();
+        }
+      });
+    }
+
     // limite inicial: maximo de 6 produtos no mobile (coluna unica) e 9 no desktop
     function getInitialLimit() {
       return window.innerWidth < 640 ? 6 : 9;
     }
 
+    // normaliza a lista de imagens garantindo compatibilidade com "imagens" (array) e "imagem" (string)
+    function normalizeProductImages(prod) {
+      let listaImagens = [];
+      if (Array.isArray(prod.imagens)) {
+        listaImagens = prod.imagens
+          .filter(img => typeof img === "string" && img.trim() !== "")
+          .map(img => img.trim());
+      }
+      if (listaImagens.length === 0 && typeof prod.imagem === "string" && prod.imagem.trim() !== "") {
+        listaImagens = [prod.imagem.trim()];
+      }
+      return listaImagens;
+    }
+
     // monta o html do card de produto (placeholder, imagem unica ou carrossel)
-    function createProductCard(prod) {
+    function createProductCard(prod, productIndex) {
       const nome = (prod.nome && prod.nome.trim() !== "")
         ? prod.nome.trim()
         : "Nome do Produto";
@@ -510,16 +674,7 @@
         ? prod.dimensao.trim()
         : "00x00x00";
 
-      // normaliza a lista de imagens garantindo compatibilidade com "imagens" (array) e "imagem" (string)
-      let listaImagens = [];
-      if (Array.isArray(prod.imagens)) {
-        listaImagens = prod.imagens
-          .filter(img => typeof img === "string" && img.trim() !== "")
-          .map(img => img.trim());
-      }
-      if (listaImagens.length === 0 && typeof prod.imagem === "string" && prod.imagem.trim() !== "") {
-        listaImagens = [prod.imagem.trim()];
-      }
+      const listaImagens = normalizeProductImages(prod);
 
       const whatsappMessage = encodeURIComponent(`Olá! Gostaria de mais informações sobre o produto: ${nome}`);
       const whatsappUrl = `https://wa.me/${WHATSAPP_PHONE}?text=${whatsappMessage}`;
@@ -529,7 +684,7 @@
       const hasCarousel = listaImagens.length > 1;
 
       if (listaImagens.length === 0) {
-        // 0 imagens: placeholder padrao com padding interno
+        // 0 imagens: placeholder padrao com padding interno (sem gatilho de lightbox)
         imageHtml = `
           <div class="w-full h-full p-4 flex flex-col items-center justify-center text-slate-400">
             <svg class="w-10 h-10 stroke-1 stroke-current" fill="none" viewBox="0 0 24 24">
@@ -540,12 +695,12 @@
             <span class="text-xs text-slate-400 mt-2 font-medium tracking-wide">Espaço para Imagem</span>
           </div>`;
       } else if (listaImagens.length === 1) {
-        // 1 imagem: foto fixa sem setas ou indicadores
-        imageHtml = `<img src="${listaImagens[0]}" alt="${nome}" class="w-full h-full object-cover">`;
+        // 1 imagem: foto fixa sem setas ou indicadores (com zoom no desktop)
+        imageHtml = `<img src="${listaImagens[0]}" alt="${nome}" data-lightbox-trigger class="w-full h-full object-cover md:cursor-zoom-in">`;
       } else {
         // 2 ou mais imagens: faixa deslizante, setas laterais e indicadores na base
         const slidesHtml = listaImagens.map((imgUrl, idx) => `
-          <img src="${imgUrl}" alt="${nome} - foto ${idx + 1}" class="w-full h-full shrink-0 object-cover select-none" draggable="false">
+          <img src="${imgUrl}" alt="${nome} - foto ${idx + 1}" data-lightbox-trigger class="w-full h-full shrink-0 object-cover select-none md:cursor-zoom-in" draggable="false">
         `).join("");
 
         const dotsHtml = listaImagens.map((_, idx) => `
@@ -587,15 +742,15 @@
           </button>
 
           <!-- indicadores (bolinhas) -->
-          <div class="absolute bottom-3 left-1/2 -translate-x-1/2 z-10 flex items-center gap-1.5 bg-white/85 backdrop-blur-sm px-2.5 py-1 rounded-full shadow-sm">
+          <div data-carousel-dots class="absolute bottom-3 left-1/2 -translate-x-1/2 z-10 flex items-center gap-1.5 bg-white/85 backdrop-blur-sm px-2.5 py-1 rounded-full shadow-sm">
             ${dotsHtml}
           </div>
         `;
       }
 
       return `
-        <div class="product-card bg-white rounded-2xl border border-slate-200/70 shadow-sm overflow-hidden flex flex-col hover:shadow-md transition-all duration-300">
-          <div ${hasCarousel ? 'data-carousel' : ''} class="h-64 sm:h-72 bg-[#f4f4f4] rounded-t-2xl relative overflow-hidden group border-b border-slate-100">
+        <div data-product-index="${productIndex}" class="product-card bg-white rounded-2xl border border-slate-200/70 shadow-sm overflow-hidden flex flex-col hover:shadow-md transition-all duration-300">
+          <div ${hasCarousel ? 'data-carousel data-current-index="0"' : ''} class="h-64 sm:h-72 bg-[#f4f4f4] rounded-t-2xl relative overflow-hidden group border-b border-slate-100">
             ${imageHtml}
           </div>
 
@@ -636,6 +791,7 @@
         const track = carousel.querySelector('[data-carousel-track]');
         const prevBtn = carousel.querySelector('[data-carousel-prev]');
         const nextBtn = carousel.querySelector('[data-carousel-next]');
+        const dotsContainer = carousel.querySelector('[data-carousel-dots]');
         const dots = carousel.querySelectorAll('[data-carousel-dot]');
         const totalSlides = dots.length;
 
@@ -648,6 +804,7 @@
         // controle de indice do slide com loop infinito e atualizacao visual das bolinhas
         function goToSlide(index) {
           currentIndex = (index + totalSlides) % totalSlides;
+          carousel.dataset.currentIndex = String(currentIndex);
           track.style.transform = `translateX(-${currentIndex * 100}%)`;
 
           dots.forEach((dot, idx) => {
@@ -661,22 +818,31 @@
           });
         }
 
-        // clique nas setas de navegacao (anterior e proxima)
+        // clique nas setas de navegacao (com stopPropagation para nao abrir o lightbox)
         if (prevBtn) {
-          prevBtn.addEventListener('click', () => {
+          prevBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
             goToSlide(currentIndex - 1);
           });
         }
 
         if (nextBtn) {
-          nextBtn.addEventListener('click', () => {
+          nextBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
             goToSlide(currentIndex + 1);
           });
         }
 
-        // clique direto nos indicadores (bolinhas)
+        // impede propagacao na barra de bolinhas e permite clique direto em cada indicador
+        if (dotsContainer) {
+          dotsContainer.addEventListener('click', (e) => {
+            e.stopPropagation();
+          });
+        }
+
         dots.forEach((dot, idx) => {
-          dot.addEventListener('click', () => {
+          dot.addEventListener('click', (e) => {
+            e.stopPropagation();
             goToSlide(idx);
           });
         });
@@ -702,6 +868,30 @@
       });
     }
 
+    // delegacao de clique nas fotos dos cards para abrir o lightbox apenas no desktop (>= 768px)
+    const productsContainerEl = document.getElementById('productsContainer');
+    if (productsContainerEl) {
+      productsContainerEl.addEventListener('click', (e) => {
+        if (window.innerWidth < 768) return;
+
+        const triggerImg = e.target.closest('[data-lightbox-trigger]');
+        if (!triggerImg) return;
+
+        const card = triggerImg.closest('.product-card');
+        if (!card) return;
+
+        const productIndex = Number(card.dataset.productIndex);
+        const productData = renderedProductsData[productIndex];
+        if (!productData || productData.imagens.length === 0) return;
+
+        // abre exatamente na foto visivel no card no momento do clique
+        const carouselEl = card.querySelector('[data-carousel]');
+        const currentIndex = carouselEl ? Number(carouselEl.dataset.currentIndex || 0) : 0;
+
+        openLightbox(productData.imagens, productData.nome, currentIndex);
+      });
+    }
+
     // renderiza a grade de produtos e ativa os carrosseis
     function renderProducts(productsList) {
       const container = document.getElementById('productsContainer');
@@ -710,12 +900,19 @@
       if (!container) return;
 
       container.innerHTML = "";
+      renderedProductsData = [];
 
       const currentLimit = getInitialLimit();
       const visibleProducts = showingAllProducts ? productsList : productsList.slice(0, currentLimit);
 
-      visibleProducts.forEach(prod => {
-        container.insertAdjacentHTML('beforeend', createProductCard(prod));
+      visibleProducts.forEach((prod, index) => {
+        const nome = (prod.nome && prod.nome.trim() !== "")
+          ? prod.nome.trim()
+          : "Nome do Produto";
+        const imagens = normalizeProductImages(prod);
+
+        renderedProductsData.push({ nome, imagens });
+        container.insertAdjacentHTML('beforeend', createProductCard(prod, index));
       });
 
       // inicializa os carrosseis nos cards recem-renderizados
